@@ -1,0 +1,6 @@
+export {default as userModel} from "./user.model"
+export {default as postModel} from "./post.model"
+export {default as commentModel} from "./comment.model"
+export {default as notificationModel} from "./notification.model"
+export {default as friendRequestModel} from "./friendRequest.model"
+export {default as messageModel} from "./message.model"

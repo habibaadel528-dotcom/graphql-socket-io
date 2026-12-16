@@ -1,0 +1,6 @@
+export {userRepo , UserRepository} from "./user.repo.js"
+export {postRepo , PostRepository} from "./post.repo.js"
+export {commentRepo , CommentRepository} from "./comment.repo.js"
+export {notificationRepo , NotificationRepository} from "./notification.repo.js"
+export {friendRequestRepo , FriendRequestRepository} from "./friendRequest.repo.js"
+export {messageRepo , MessageRepository} from "./message.repo.js"

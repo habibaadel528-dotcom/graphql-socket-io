@@ -1,0 +1,84 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Social App - Chat</title>
+  <style>
+    body { font-family: sans-serif; max-width: 760px; margin: 30px auto; }
+    input, textarea { width: 100%; padding: 6px; margin: 4px 0; box-sizing: border-box; }
+    #messages { border: 1px solid #ddd; height: 260px; overflow: auto; padding: 8px; }
+    .me { text-align: right; color: #2563eb; }
+    #typing { color: #888; height: 18px; font-size: 13px; }
+    pre { background: #f4f4f4; padding: 8px; height: 160px; overflow: auto; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <h3>Socket.io chat test</h3>
+  <input id="token" placeholder="your accessToken">
+  <button onclick="connect()">Connect</button>
+  <span id="status">disconnected</span>
+  <input id="receiver" placeholder="receiver userId">
+  <button onclick="loadHistory()">Load history (GraphQL)</button>
+  <div id="messages"></div>
+  <div id="typing"></div>
+  <input id="text" placeholder="type a message and press Enter">
+  <pre id="log"></pre>
+  <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
+  <script>
+    let socket, myId, typingTimer
+    const $ = (id) => document.getElementById(id)
+    const log = (...a) => { $("log").textContent = a.map((x) => typeof x == "string" ? x : JSON.stringify(x)).join(" ") + "\n" + $("log").textContent }
+    const addMessage = (m) => {
+      let div = document.createElement("div")
+      let mine = (m.senderId || m.sender?.id) == myId
+      div.className = mine ? "me" : ""
+      div.textContent = m.content
+      $("messages").appendChild(div)
+      $("messages").scrollTop = 1e9
+    }
+
+    function connect() {
+      socket = io("http://localhost:3000", { auth: { token: $("token").value.trim() } })
+      socket.on("connect_error", (e) => { $("status").textContent = "error: " + e.message })
+      socket.on("connected", (d) => { myId = d.userId; $("status").textContent = "connected as " + myId })
+      socket.on("new_message", (m) => { if (m.senderId == $("receiver").value.trim()) addMessage(m); log("new_message", m.content) })
+      socket.on("message_sent", (m) => log("message_sent", m.content))
+      socket.on("user_typing", (d) => { $("typing").textContent = d.isTyping ? (d.name + " is typing...") : "" })
+      socket.on("user_online", (d) => log("user_online", d.userId))
+      socket.on("user_offline", (d) => log("user_offline", d.userId, d.lastSeen))
+      socket.on("custom_error", (e) => log("custom_error", e))
+    }
+
+    $("text").addEventListener("input", () => {
+      if (!socket) return
+      socket.emit("typing", { receiverId: $("receiver").value.trim(), isTyping: true })
+      clearTimeout(typingTimer)
+      typingTimer = setTimeout(() => socket.emit("typing", { receiverId: $("receiver").value.trim(), isTyping: false }), 1200)
+    })
+
+    $("text").addEventListener("keydown", (e) => {
+      if (e.key != "Enter" || !socket) return
+      let content = $("text").value.trim()
+      if (!content) return
+      socket.emit("send_message", { receiverId: $("receiver").value.trim(), content }, (res) => {
+        if (res.ok) { addMessage(res.data); $("text").value = "" } else log("error", res)
+      })
+    })
+
+    async function loadHistory() {
+      let res = await fetch("http://localhost:3000/graphql", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + $("token").value.trim() },
+        body: JSON.stringify({
+          query: "query($id: ID!) { messages(userId: $id, pagination: { page: 1, limit: 50 }) { data { id content isMine sender { id } createdAt } } }",
+          variables: { id: $("receiver").value.trim() }
+        })
+      }).then((r) => r.json())
+      if (res.errors) return log("graphql error", res.errors)
+      $("messages").innerHTML = ""
+      res.data.messages.data.forEach((m) => addMessage({ ...m, senderId: m.sender.id }))
+      socket?.emit("mark_seen", { userId: $("receiver").value.trim() })
+    }
+  </script>
+</body>
+</html>
